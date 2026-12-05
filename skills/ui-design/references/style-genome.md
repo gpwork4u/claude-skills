@@ -93,6 +93,8 @@ Before visual selection, derive this internal brief:
 
 Do not force users to provide every field. Infer missing values from the task.
 
+`existing_brand` 有值時（既有品牌色、logo、字體），它們是硬性錨點，不是可重抽的維度，處理方式見下方「Existing brand anchors」。
+
 ## Decide how many directions to generate
 
 Default to **6 candidates** when choosing a new art direction:
@@ -158,6 +160,15 @@ At minimum choose:
 - expression (motif + per-region expression budget, see below).
 
 Do not leave visual decisions to “modern defaults.”
+
+#### CJK typography（介面含中日韓文字時必填）
+
+多數拉丁字體（Geist、Inter 等；shadcn 的 Nova preset 預設就是 Geist）沒有中日韓字形，瀏覽器會掉到系統預設字，結果是「genome 寫了字體，實際中文長什麼樣沒人決定」。typography 維度要明確寫出：
+
+- **CJK 字體家族**：每個聲音（heading / body / metadata）都要接 CJK fallback，順序是「拉丁字體 → CJK 字體 → 泛用族名」。繁中常用：`"Noto Sans TC"`、`"PingFang TC"`、`"Microsoft JhengHei"`；需要明體聲音時用 `"Noto Serif TC"`。日文用 JP、韓文用 KR 版本，依 `lang` 屬性切換，不要一組字體通吃。
+- **CJK 行高**：中文內文行高比拉丁文寬，內文約 1.6–1.8，標題約 1.3–1.4；拉丁文的 tight 行高直接套在中文標題上會擠在一起。中文不用負 letter-spacing，必要時給 0–0.02em。
+- **metadata 等寬字遇到中文**：等寬字體同樣沒有中文字形，中文會掉回系統字且不等寬。做法擇一：metadata 只放數字 / 代碼 / 時間（中文標籤改用 body 字體的小字）；或寫明等寬字的 CJK fallback 並接受中文不等寬；數字欄位用 `font-variant-numeric: tabular-nums` 取代整段等寬。
+- **字重與檔案大小**：CJK 字體檔很大，只載實際用到的字重；網頁字體用 unicode-range 分段（如 Google Fonts）或直接用系統字。
 
 #### The expression dimension
 
@@ -228,6 +239,7 @@ Color / surface
 
 Shape / type
 - one geometric sans (Inter/Geist look-alike) for everything, no metadata or display voice;
+- 中日韓頁面：只寫了拉丁字體（Inter/Geist）、沒指定 CJK 字體，中文全部掉回系統預設字，等於「一字到底」再加上無意識的 fallback；
 - uniform large border-radius on cards, buttons, inputs, images, and avatars alike;
 - pill-shaped nav container floating over the hero;
 - emoji or generic outline icons used as the only visual texture.
@@ -371,6 +383,8 @@ design:
     heading_tracking: tight
     body_line_height: generous
     alignment: left
+    cjk_family: "Noto Sans TC, PingFang TC"   # 介面有中日韓文字時必填
+    cjk_line_height: 1.7
 
   color:
     strategy: monochrome-accent
@@ -532,6 +546,16 @@ When redesigning existing code:
 8. run cliché/coherence validation at the end.
 
 Do not rewrite a working app simply to force a different framework.
+
+### Existing brand anchors
+
+既有品牌色、logo、指定字體是**錨點**，不是候選之間可以變動的維度：
+
+1. 盤點錨點：品牌色（含實際色值）、logo 的版本（彩色 / 單色 / 反白）與最小尺寸、品牌字體、使用者已熟悉的品牌記號。
+2. 每個候選 genome 都要寫明怎麼承接錨點（主色出現在哪些元件、logo 放在什麼底上、品牌字體當哪個聲音）。候選之間的差異來自版面語法、材料、母題、密度，不是換掉品牌色。
+3. 品牌色對應到 shadcn 變數（`--primary` / `--primary-foreground` / `--accent` / `--ring` …），對照表與對比檢查步驟見 `implementation-shadcn.md` 的「品牌 token → shadcn 變數」。
+4. 對比不過時調整的是**用法**（加深的填色版、改深色文字、只用在大字或裝飾），不是改掉品牌色本身；真的需要改品牌色，列成需要使用者決策的事項。
+5. 品牌色本身就是 cliché 訊號（例如紫藍漸層）時照樣記分，但在候選摘要裡說明那是既有錨點、不是這次的選擇。
 
 ## Component-level use
 
