@@ -46,15 +46,88 @@
 #### 安裝方式
 
 ```bash
-# 初始化 shadcn/ui（如尚未初始化）
-npx shadcn@latest init
+# 初始化 shadcn/ui（如尚未初始化）——一律帶完整參數，非互動執行
+# 例：Vite + Tailwind v4（2026-12-05 實測可用）
+npx shadcn@latest init -t vite -b radix -p nova --no-monorepo -y
 
-# 安裝所需元件
-npx shadcn@latest add button
-npx shadcn@latest add card
-npx shadcn@latest add dialog
+# 安裝所需元件（可一次多個，加 -y 跳過確認）
+npx shadcn@latest add button card dialog -y
 # ...依需求安裝
 ```
+
+> 新版 `npx shadcn@latest init` 不帶參數時會互動式詢問 preset（Nova / Vega …）等選項，agent 執行會卡在提示。`-t` 指定框架模板（vite / next …）、`-b` 指定 primitives（radix …）、`-p` 指定 preset、`--no-monorepo` 跳過 monorepo 詢問、`-y` 接受其餘預設。參數名稱以 `npx shadcn@latest init --help` 為準，CLI 改版時先查一次。preset 會帶自己的字體（例如 Nova 預設 Geist），genome 的 typography 要覆寫它，見下方 CJK 提醒與 `style-genome.md`。
+
+#### 既有專案導入 Tailwind：漸進啟用 preflight
+
+Tailwind 的 preflight 會重設全站基礎樣式（標題字級、清單符號、margin、按鈕外觀），既有頁面的標題與清單會直接壞掉。改版還沒落地前，先只載 theme 與 utilities：
+
+```css
+/* 過渡期：不載 preflight */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+```
+
+改版的頁面全部換完後，再換回完整的 `@import "tailwindcss";`（含 preflight），並逐頁檢查舊樣式是否還依賴瀏覽器預設值。過渡期 shadcn 元件少了 preflight 可能有原生邊框或背景殘留，在預覽裡確認。
+
+#### 深色模式跟隨系統
+
+shadcn 預設用 `.dark` class 切換。產品要跟著作業系統時，改成 media query：
+
+```css
+/* 取代 @custom-variant dark (&:is(.dark *)); */
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+:root {
+  --background: oklch(1 0 0);
+  /* ...淺色變數 */
+}
+
+/* 取代 .dark { ... } */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: oklch(0.145 0 0);
+    /* ...深色變數 */
+  }
+}
+```
+
+需要「跟隨系統 + 手動切換」時才保留 `.dark` class，並由 JS 依 `matchMedia("(prefers-color-scheme: dark)")` 加上 class；兩種機制不要混用。
+
+#### Path alias（TypeScript 7）
+
+TypeScript 7 已移除 `baseUrl`，path alias 只能用 `paths`（路徑相對於 tsconfig 所在位置）。網路上的 shadcn 範例常寫 `baseUrl`，不要照抄：
+
+```json
+{
+  "compilerOptions": {
+    "paths": { "@/*": ["./src/*"] }
+  }
+}
+```
+
+Vite 專案的 `tsconfig.json` 與 `tsconfig.app.json` 都要有這段（shadcn CLI 讀根目錄的 `tsconfig.json`），`vite.config` 的 `resolve.alias` 也要對應設定。
+
+#### 品牌 token → shadcn 變數
+
+改版時既有品牌色是硬性錨點（見 `style-genome.md` 的「Existing brand anchors」）。先把品牌 token 對應到 shadcn 變數，再改元件：
+
+| 品牌 token | shadcn 變數 | 注意 |
+|-----------|------------|------|
+| 品牌主色 | `--primary` | 主要按鈕底色、重點連結 |
+| 主色上的文字 | `--primary-foreground` | 對 `--primary` 至少 4.5:1；不夠時改深色文字，或另做加深的填色版主色 |
+| 品牌淡色 / 次色 | `--accent`、`--accent-foreground` | shadcn 把 accent 用在 hover / 選取底，放淡色，不要放飽和主色 |
+| 品牌中性色 | `--background`、`--foreground`、`--card`、`--muted`、`--muted-foreground`、`--border`、`--input` | `--muted-foreground` 對 `--background` 至少 4.5:1 |
+| focus 色 | `--ring` | 對相鄰背景至少 3:1；常用主色，但淺色主色要加深 |
+| 錯誤 | `--destructive` | 品牌主色是紅 / 橘時，destructive 要拉開色相或明度，避免「主要動作」跟「危險動作」看起來一樣 |
+| 圖表 / 側欄 | `--chart-1`…`--chart-5`、`--sidebar-*` | 從同一組品牌 token 推導，不要另起色票 |
+
+**對比檢查步驟**（淺色、深色各跑一次）：
+
+1. 列出實際會疊在一起的配對：`foreground/background`、`muted-foreground/background`、`primary-foreground/primary`、`accent-foreground/accent`、`destructive` 文字或填色、`ring/background`、logo 對它實際擺放的底色。
+2. 用工具算出數值（瀏覽器 DevTools 的對比資訊，或用 `culori` 之類的套件寫小腳本，oklch 先轉 sRGB 再算 WCAG 對比），不要目測。
+3. 門檻：內文 4.5:1、大字（≥ 24px 或 ≥ 18.66px 粗體）與 UI 元件 / focus 指示 3:1。
+4. 數值寫進 StyleGenome 或 tokens 檔的註解；不過的配對調 token，不要在元件裡個別覆寫。
 
 #### 常用元件對照表
 
@@ -142,9 +215,12 @@ components/
 
 ### 2.1 建立預覽檔
 
-在所有元件建立完成後，**必須**先產出一個獨立的 HTML 預覽檔，用於檢視所有元件的視覺呈現。
+在所有元件建立完成後，**必須**先產出預覽，用於檢視所有元件的視覺呈現。兩種形式擇一：
 
-預覽檔命名規則：`preview-[功能名稱].html`
+- **獨立 HTML 預覽檔**：命名規則 `preview-[功能名稱].html`，適合還沒有 app 或只做設計探索的情況。
+- **app 內預覽路由**（Vite / Next 等既有 app 建議用這個）：例如 `/preview/[功能名稱]`，直接 import 真實元件與 tokens，不會跟實際主題脫節。只在開發模式掛載，例如 Vite 用 `import.meta.env.DEV` 判斷後才註冊路由，Next 在頁面裡於 `process.env.NODE_ENV === "production"` 時回傳 `notFound()`，確保不會進正式版。
+
+獨立 HTML 預覽檔範本（Tailwind v4 + 新版 shadcn 主題變數）：
 
 ```html
 <!DOCTYPE html>
@@ -153,42 +229,63 @@ components/
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>UI Component Preview - [功能名稱]</title>
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- 自訂 shadcn/ui 主題變數 -->
-  <style>
+  <!-- Tailwind CSS v4 瀏覽器版 -->
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <!-- shadcn/ui 主題變數：從專案的 globals.css / index.css 原樣複製 :root 與深色區塊 -->
+  <style type="text/tailwindcss">
+    @custom-variant dark (@media (prefers-color-scheme: dark));
+
+    @theme inline {
+      --color-background: var(--background);
+      --color-foreground: var(--foreground);
+      --color-card: var(--card);
+      --color-card-foreground: var(--card-foreground);
+      --color-primary: var(--primary);
+      --color-primary-foreground: var(--primary-foreground);
+      --color-secondary: var(--secondary);
+      --color-secondary-foreground: var(--secondary-foreground);
+      --color-muted: var(--muted);
+      --color-muted-foreground: var(--muted-foreground);
+      --color-accent: var(--accent);
+      --color-accent-foreground: var(--accent-foreground);
+      --color-destructive: var(--destructive);
+      --color-border: var(--border);
+      --color-input: var(--input);
+      --color-ring: var(--ring);
+      --radius-lg: var(--radius);
+    }
+
     :root {
-      --background: 0 0% 100%;
-      --foreground: 240 10% 3.9%;
-      --card: 0 0% 100%;
-      --card-foreground: 240 10% 3.9%;
-      --primary: 240 5.9% 10%;
-      --primary-foreground: 0 0% 98%;
-      --secondary: 240 4.8% 95.9%;
-      --secondary-foreground: 240 5.9% 10%;
-      --muted: 240 4.8% 95.9%;
-      --muted-foreground: 240 3.8% 46.1%;
-      --accent: 240 4.8% 95.9%;
-      --accent-foreground: 240 5.9% 10%;
-      --destructive: 0 84.2% 60.2%;
-      --destructive-foreground: 0 0% 98%;
-      --border: 240 5.9% 90%;
-      --input: 240 5.9% 90%;
-      --ring: 240 5.9% 10%;
-      --radius: 0.5rem;
+      --background: oklch(1 0 0);
+      --foreground: oklch(0.145 0 0);
+      --card: oklch(1 0 0);
+      --card-foreground: oklch(0.145 0 0);
+      --primary: oklch(0.205 0 0);
+      --primary-foreground: oklch(0.985 0 0);
+      --secondary: oklch(0.97 0 0);
+      --secondary-foreground: oklch(0.205 0 0);
+      --muted: oklch(0.97 0 0);
+      --muted-foreground: oklch(0.556 0 0);
+      --accent: oklch(0.97 0 0);
+      --accent-foreground: oklch(0.205 0 0);
+      --destructive: oklch(0.577 0.245 27.325);
+      --border: oklch(0.922 0 0);
+      --input: oklch(0.922 0 0);
+      --ring: oklch(0.708 0 0);
+      --radius: 0.625rem;
     }
   </style>
 </head>
-<body class="bg-[hsl(var(--background))] text-[hsl(var(--foreground))] p-8">
+<body class="bg-background text-foreground p-8">
 
-  <h1 class="text-3xl font-bold mb-8 border-b pb-4">Component Preview</h1>
+  <h1 class="text-3xl font-bold mb-8 border-b border-border pb-4">Component Preview</h1>
 
   <!-- 每個元件一個區塊 -->
   <section class="mb-12">
-    <h2 class="text-xl font-semibold mb-4 text-[hsl(var(--muted-foreground))]">
+    <h2 class="text-xl font-semibold mb-4 text-muted-foreground">
       元件名稱
     </h2>
-    <div class="border rounded-lg p-6">
+    <div class="border border-border rounded-lg p-6">
       <!-- 元件 HTML 預覽 -->
     </div>
   </section>
@@ -198,6 +295,8 @@ components/
 </body>
 </html>
 ```
+
+> 新版 shadcn 的主題變數是完整色值（oklch 或 hex），不是 `0 0% 100%` 這種 HSL 三元組。用 `bg-background`、`text-muted-foreground` 這類 Tailwind v4 class，或直接寫 `var(--muted-foreground)`；**不要**再包 `hsl(var(--…))`，包了會變成無效色值。
 
 ### 2.2 預覽檔檢查清單
 
@@ -315,8 +414,9 @@ import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
               │
               ▼
 ┌─────────────────────────────┐
-│  第二階段：HTML 預覽檔       │
-│  1. 整理所有元件到 HTML 檔   │
+│  第二階段：預覽              │
+│  1. 整理元件到 HTML 預覽檔   │
+│     或 app 內 /preview 路由  │
 │  2. 檢視視覺呈現             │
 │  3. 確認一致性與正確性        │
 └─────────────┬───────────────┘
@@ -331,7 +431,7 @@ import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 └─────────────────────────────┘
 ```
 
-**重要**：嚴禁跳過任何階段。每個階段完成後，必須向使用者確認再進入下一階段。
+**重要**：嚴禁跳過任何階段。每個階段完成後，必須向使用者確認再進入下一階段。小範圍工作可依 `SKILL.md` 的「輕量路徑」把階段 0 + 1 合併成一次確認，階段 2 仍要單獨確認。
 
 ---
 

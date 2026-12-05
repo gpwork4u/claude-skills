@@ -4,7 +4,7 @@ description: 完整的 UI 設計工作流程——從藝術方向決策（style 
 argument-hint: "[專案簡述、頁面或元件範圍]"
 metadata:
   author: gpwork4u
-  version: "2.1.0"
+  version: "2.2.0"
 ---
 
 # UI 設計
@@ -36,6 +36,20 @@ metadata:
 | `examples/expressive-ui-lab.html` | 表現力 UI 實驗室：12 個母題的契約（材料、角度集、選取隱喻、轉場動詞、可讀核心）× L0–L4 | 需要風格化表現（遊戲感、印刷感）時 |
 | `examples/dynamic-ui-lab.html` | 動態 UI 實驗室：動態七軸、彈簧轉 `linear()`、能量三檔與互動模式 | 規劃跟手互動與轉場前 |
 
+### 讀不到 skill 檔案時
+
+`~/.claude/skills/ui-design` 若是指向外接硬碟（`/Volumes/...`）的連結，macOS 的隱私權限可能擋下讀取（`Operation not permitted`）。不要因此跳過參考檔案，改從 GitHub 讀同一份內容：
+
+```bash
+# 列出檔案
+gh api repos/gpwork4u/claude-skills/contents/skills/ui-design/references --jq '.[].name'
+# 讀取單一檔案（raw 內容）
+gh api repos/gpwork4u/claude-skills/contents/skills/ui-design/references/style-genome.md \
+  -H "Accept: application/vnd.github.raw"
+```
+
+長期解法是把 skill 放一份在內建磁碟。
+
 ---
 
 ## 工作流程
@@ -62,6 +76,14 @@ metadata:
 
 **嚴禁跳過階段。每個階段完成後向使用者確認再進入下一階段。**
 
+### 輕量路徑（小範圍）
+
+範圍小的時候（例如 ≤ 4 個頁面的改版，或只動單一元件家族），可以把**階段 0 + 1 合併成一次確認**：同一則回覆裡給出候選方向、建議選擇、StyleGenome 草稿與元件清單，使用者一次拍板。限制：
+
+- 階段 0 的內容不能省（候選方向、cliché 偵測、無障礙檢查照做），只是合併確認次數。
+- 階段 2 預覽仍要單獨確認後才組 layout。
+- 使用者沒同意走輕量路徑時，回到逐階段確認。
+
 ---
 
 ## 階段 0：決定藝術方向
@@ -70,7 +92,7 @@ metadata:
 
 1. **正規化需求**（product_type、audience、brand_traits、content_density、trust_requirement、desired_distinctiveness、constraints、preferred/avoid）。缺的欄位自行推論，不要逐項盤問使用者。
 2. **產生候選方向**：新專案預設 6 個（2 安全 / 2 獨特 / 2 實驗）；單一元件 3 個即可。候選之間不可只差在配色或圓角，至少要在版面語法或母題其中一軸不同。
-3. **選定所有設計維度**——layout grammar、composition、density、typography（heading/body/metadata）、color、surface、shape、border、elevation、imagery、iconography、navigation、component language、texture、motion、interaction、signature。不要把任何一項留給「現代預設」。
+3. **選定所有設計維度**——layout grammar、composition、density、typography（heading/body/metadata；介面有中日韓文字時要寫出 CJK 字體與行高，見 `references/style-genome.md` 的「CJK typography」）、color、surface、shape、border、elevation、imagery、iconography、navigation、component language、texture、motion、interaction、signature。不要把任何一項留給「現代預設」。
    - motion 維度：對照 `references/motion-patterns.md` 的「視覺語言搭配對照」表挑 effect。
    - iconography / 品牌標記：對照 `references/logo-symbols.md`。
    - component language：對照 `references/component-patterns.md`。
@@ -89,6 +111,8 @@ metadata:
 4. 提 3–6 個替代 genome → 5. 除非範圍包含 UX 變更，否則保留既有行為 →
 6. 先重構 tokens 與 primitives → 7. 系統性轉換元件 → 8. 最後跑一次 cliché 與一致性驗證。
 
+**既有品牌錨點**：既有品牌色、logo、指定字體是硬性錨點，不是候選維度。每個替代 genome 都要寫明怎麼承接這些錨點（主色用在哪、logo 放在什麼底上），不能用換掉品牌色來製造差異。錨點要對應到 shadcn 變數並做數值對比檢查，見 `references/implementation-shadcn.md` 的「品牌 token → shadcn 變數」與 `references/style-genome.md` 的「Existing brand anchors」。
+
 不要為了換框架而重寫一個能正常運作的 App。
 
 ---
@@ -98,8 +122,10 @@ metadata:
 細則見 `references/implementation-shadcn.md`。重點：
 
 - **Components First**：先建立獨立元件，再組合成頁面。
-- **Preview Before Layout**：元件完成後先產出 `preview-[功能].html`，確認視覺正確再組版面。用了風格化母題時，預覽還要包含每個用到的等級、轉場分鏡（含 reduced-motion 版本）和選取隱喻的互動，見 `references/expressive-ui.md`。
+- **Preview Before Layout**：元件完成後先產出 `preview-[功能].html`，確認視覺正確再組版面。Vite / Next 等既有 app 可改用 app 內只在開發模式掛載的預覽路由（例如 `/preview/[功能]`），直接用真實 tokens 與元件，避免獨立 HTML 跟實際主題脫節。用了風格化母題時，預覽還要包含每個用到的等級、轉場分鏡（含 reduced-motion 版本）和選取隱喻的互動，見 `references/expressive-ui.md`。
 - **shadcn/ui 優先**：不要重造 Button、Dialog 這類已有的元件。
+- **CLI 一律用非互動參數**：`npx shadcn@latest init` 會互動式詢問 preset，agent 執行會卡住；用 `init -t vite -b radix -p nova --no-monorepo -y` 這類完整參數，`add` 加 `-y`。
+- **既有專案導入 Tailwind 要漸進**：preflight 會重設舊頁面的標題與清單，先只載 theme + utilities，改版落地再開 preflight。深色模式跟隨系統時改用 `prefers-color-scheme` 的 variant。細節都在 `references/implementation-shadcn.md`。
 - **命名用正規名稱**：`references/component-patterns.md` 的正規名稱當專案內部基準（例如統一叫 Drawer，不要 Tray/Flyout/Sheet 混用）。
 - **拆清單時跑檢查表**：Empty state、Skeleton/Spinner、Alert vs Toast、Skip link、Visually hidden、Label、三層錯誤狀態。
 
@@ -120,6 +146,8 @@ metadata:
 **Layout grammar 要響應式地保留，不是塌成置中堆疊。** 非對稱 grid 可以變成有序但仍偏左；editorial 欄位收成單欄但保留排版階層。
 
 **風格不得凌駕功能。** 美感與無障礙衝突時，用更安全的實作保留設計意圖。
+
+**第三方品牌元件保持原樣。** 「用 Google 登入」、「用 Apple 登入」、付款商標（Visa、Apple Pay、Google Pay 等）要遵守各家的品牌規範（官方 logo、文字、配色、最小尺寸與留白），不套 genome 的圓角、材質、母題或旋轉。genome 只能決定它們周圍的版面與間距。
 
 ---
 
@@ -143,6 +171,9 @@ metadata:
 - [ ] layout grammar 已指定，且符合內容形狀（序列／目錄／敘事／網絡）
 - [ ] expression 已宣告：母題、按區域的表現力預算（安靜區 ≥ 3、L3 ≤ 2）、種子來源
 - [ ] typography 指定到「不只是 sans-serif」的程度（heading / body / metadata 三種聲音）
+- [ ] 有中日韓文字時，已指定 CJK 字體 fallback、CJK 行高，以及 metadata 等寬字遇到中文的處理
+- [ ] 既有品牌色 / logo 已當成錨點對應到 shadcn 變數，且對比有數值檢查
+- [ ] 第三方品牌元件（Google / Apple 登入、付款商標）維持官方外觀
 - [ ] material / radius / border / elevation 彼此一致
 - [ ] imagery 與 icon 有定義好的語言
 - [ ] navigation 與 component pattern 已指定，命名採用正規名稱

@@ -3,15 +3,19 @@
 ## 安裝與初始化
 
 ```bash
-# 初始化（Next.js 專案）
-npx shadcn@latest init
+# 初始化——一律帶完整參數，非互動執行（不帶參數會互動式詢問 preset，agent 會卡住）
+# Vite + Tailwind v4（2026-12-05 實測可用）
+npx shadcn@latest init -t vite -b radix -p nova --no-monorepo -y
+# Next.js 專案：把 -t 換成 next，其餘參數以 `npx shadcn@latest init --help` 為準
 
 # 安裝單一元件
-npx shadcn@latest add [component-name]
+npx shadcn@latest add [component-name] -y
 
 # 安裝多個元件
-npx shadcn@latest add button card dialog input
+npx shadcn@latest add button card dialog input -y
 ```
+
+> 下表的單一元件指令為了簡潔省略 `-y`；由 agent 執行時一律加上。preset 帶的預設字體（例如 Nova 的 Geist）沒有中日韓字形，typography 要另外指定，見 `style-genome.md` 的「CJK typography」。
 
 ## 元件分類
 
